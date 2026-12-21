@@ -1,4 +1,22 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>DIAT 공부방 · 정보통신AI상식</title>
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>DIAT 공부방 · 정보통신AI상식</title><script>
+let homeWatcher=null,earlyClose=false,handleHomeClose=null
+function disableHomeWatcher(){
+ if(homeWatcher)homeWatcher.destroy()
+ homeWatcher=null
+}
+function enableHomeWatcher(){
+ if(homeWatcher||typeof CloseWatcher!=='function')return
+ try{
+  homeWatcher=new CloseWatcher()
+  homeWatcher.onclose=()=>{
+   homeWatcher=null
+   if(handleHomeClose)handleHomeClose()
+   else earlyClose=true
+  }
+ }catch{}
+}
+enableHomeWatcher()
+</script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f6f7fa;color:#182641;font:16px/1.6 system-ui,"Noto Sans KR",sans-serif;word-break:keep-all;letter-spacing:-.4px}header{background:white;border-bottom:1px solid #dee5ed}nav,main{width:min(100% - 32px,960px);margin:auto}nav,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}nav{height:72px}button,textarea{font:inherit;letter-spacing:inherit;color:inherit}button{border:0;background:none;cursor:pointer;padding:11px 15px;border-radius:12px;font-weight:650}button:hover{background:#e4ebf4}button:focus-visible{outline:3px solid #ffb929}.logo{font-size:20px;font-weight:900;padding:4px 0;letter-spacing:-1px}.logo i{background:#187761;color:white;padding:3px 9px;border-radius:8px;font-style:normal}.active{color:#08765c;background:#def5ec}main{margin:30px auto 60px}article,.hero{border:1px solid #dee5ed;background:white;padding:26px;border-radius:21px}.hero{position:relative;overflow:hidden;background:#173650;color:white;padding:32px 38px;border:0}.hero svg{position:absolute;right:4%;top:5%;height:90%;width:32%}.hero div{position:relative;width:64%}.hero small{color:#93e8ce;letter-spacing:1px}.hero p{color:#d6e2ed;margin:6px 0 21px}h1,h2,h3,p{margin:0}h1{font-size:clamp(25px,4vw,36px);letter-spacing:-1.5px;line-height:1.35;margin:7px 0}h2{font-size:22px;line-height:1.5}h3{font-size:18px}small,footer{font-size:14px;color:#607089}small{font-weight:650}.primary,.primary:hover{background:#147660;color:white}.hero button,.hero button:hover{background:#a7f0cf;color:#103d3a;padding:11px 22px}.bar{height:7px;background:#e4eaf0;border-radius:8px;margin-top:10px;overflow:hidden}.bar i{display:block;background:#17977a;height:100%}.gap{margin:26px 0 14px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}.grid article{padding:21px 18px;display:flex;flex-direction:column}.grid small{color:var(--ink);font-size:13px;letter-spacing:1px}.grid h3{margin:6px 0 13px}.lesson{border-top:1px solid #e8edf1;border-radius:0;font-size:15px;text-align:left;padding:14px 0;display:flex;align-items:center;gap:9px;flex:1}.lesson b{color:var(--ink);font-size:13px;min-width:22px}.lesson span{margin-left:auto;color:#63748a}.exam{background:var(--bg);color:var(--ink);margin-top:12px}.page{max-width:720px;margin:auto}.page article{margin-top:14px}.page h2{margin:12px 0}.term{border-bottom:1px solid #e1e7ee;padding:15px 0}.term b,.good{color:#096950}.note,.good,.bad{padding:16px;border-radius:12px;margin:17px 0;background:#eff4fa}.good{background:#e1f7ed}.bad{color:#982e36;background:#ffebec}.choice{width:100%;text-align:left;border:1px solid #d9e1eb;margin:5px 0}.choice:disabled{opacity:1;cursor:default}.choice b{margin-right:14px}.wide{width:100%;margin-top:10px}textarea{width:100%;height:110px;border:1px solid #bcc9d5;padding:12px;border-radius:10px;resize:vertical}footer{text-align:center;margin-top:30px}.muted{color:#53657a}.back{padding-left:0}.tools{display:flex;gap:6px}.tools button{flex:1}
 @media(max-width:820px){.grid{grid-template-columns:1fr}.lesson{padding:15px 4px}.hero{padding:24px}.hero svg{right:1%}.grid h3{font-size:20px}}
@@ -107,10 +125,17 @@ return 'A 40/100 = 40%　 B '+v+'/20 = '+5*v+'%<br>선발률 차이 '+Math.abs(4
 let restoring=false,depth=0,current='',pageKey='',sheetOpen=false
 history.scrollRestoration='manual'
 let exitTimer=0,waitingExit=false
+handleHomeClose=()=>{
+ if(current==='home'&&!waitingExit&&activeRoute()?.name==='home')history.back()
+}
+window.addEventListener('pageshow',e=>{
+ if(e.persisted&&current==='home')armBack()
+})
 function armBack(){
  clearTimeout(exitTimer)
  document.getElementById('exitHint')?.remove()
  waitingExit=false
+ if(current==='home')enableHomeWatcher()
  if(history.state?.v===navVersion&&history.state.name==='gate'){
   history.pushState({v:navVersion,name:'home',args:[],depth:0},'',location.pathname+location.search+'#home')
  }
@@ -120,6 +145,8 @@ function setupBack(){
  armBack()
 }
 function hintExit(){
+ disableHomeWatcher()
+ if(waitingExit)return
  waitingExit=true
  const msg=document.createElement('div')
  msg.id='exitHint';msg.setAttribute('role','status')
@@ -135,6 +162,8 @@ function route(name,args=[],replace=false){
  const push=!restoring&&!replace&&!same&&prev
  if(push)depth=prev.depth+1
  else depth=prev?.depth||0
+ if(name==='home')enableHomeWatcher()
+ else disableHomeWatcher()
  current=name;pageKey=name+JSON.stringify(args);sheetOpen=false
  history[push?'pushState':'replaceState']({v:navVersion,name,args,depth},'',''+location.pathname+location.search+'#'+name)
 }
@@ -348,4 +377,6 @@ function launch(){
  restore(p)
 }
 
-launch()</script></html>
+launch()
+if(earlyClose&&current==='home'){disableHomeWatcher();handleHomeClose()}
+</script></html>
