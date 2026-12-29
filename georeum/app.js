@@ -62,7 +62,7 @@ function h(tag, attrs, ...children) {
 }
 
 function mount(...nodes) {
-  app.replaceChildren(...nodes);
+  app.replaceChildren(...nodes.filter(Boolean));
   window.scrollTo(0, 0);
 }
 
@@ -196,7 +196,7 @@ function authScreen(mode) {
 
   mount(h("section", { class: "auth" },
     h("h1", {}, "걸음"),
-    h("p", { class: "tagline" }, "완성작보다 과정을, 사람보다 여정 하나에 동행을."),
+    h("p", { class: "tagline" }, "오늘의 시도를 사진으로 남기고, 서로의 다음 걸음에 동행하세요."),
     form,
     h("button", { class: "btn secondary block", type: "button", onclick: async () => {
       try { const res = await api("POST", "/api/auth/guest"); setToken(res.token); state.user=res.user; location.hash="#/"; }
@@ -206,113 +206,6 @@ function authScreen(mode) {
       isSignup ? "이미 계정이 있나요? " : "처음이신가요? ",
       h("a", { href: isSignup ? "#/login" : "#/signup" }, isSignup ? "로그인" : "가입하기"))));
   form.querySelector("input").focus();
-}
-
-const TABS = [
-  ["visible", "전체"],
-  ["mine", "내 여정"],
-  ["accompanying", "동행 중"],
-  ["public", "공개 여정"],
-];
-const EMPTY_TEXT = {
-  visible: "아직 보이는 여정이 없어요.",
-  mine: "아직 시작한 여정이 없어요. 오늘의 시작을 기록해 보세요.",
-  accompanying: "동행 중인 여정이 없어요. 공개 여정에서 함께할 과정을 찾아보세요.",
-  public: "아직 공개된 여정이 없어요.",
-};
-
-// The companion feed sits right after "동행 중" in the same tab row.
-function tabsNav(current) {
-  const items = [];
-  for (const [s, label] of TABS) {
-    items.push(h("a", { href: "#/?scope=" + s, "aria-current": s === current ? "page" : false }, label));
-    if (s === "accompanying") {
-      items.push(h("a", { href: "#/feed", "aria-current": current === "feed" ? "page" : false }, "동행 피드"));
-    }
-  }
-  return h("nav", { class: "tabs", "aria-label": "여정 보기" }, items);
-}
-
-async function homeScreen(scope) {
-  if (!TABS.some(([s]) => s === scope)) scope = "visible";
-  const tabs = tabsNav(scope);
-  const listWrap = h("div", {}, h("p", { class: "loading" }, "불러오는 중…"));
-  mount(tabs, listWrap, h("a", { class: "btn fab", href: "#/new" }, "+ 새 여정"));
-
-  try {
-    const data = await api("GET", "/api/journeys?scope=" + encodeURIComponent(scope));
-    if (!data.journeys.length) {
-      listWrap.replaceChildren(h("div", { class: "empty" },
-        h("p", {}, EMPTY_TEXT[scope]),
-        scope === "accompanying" ? h("a", { class: "btn secondary", href: "#/?scope=public" }, "공개 여정 보기")
-          : h("a", { class: "btn secondary", href: "#/new" }, "새 여정 시작하기")));
-      return;
-    }
-    listWrap.replaceChildren(h("ul", { class: "list" }, data.journeys.map(journeyCard)));
-  } catch (e) {
-    listWrap.replaceChildren(h("p", { class: "empty" }, e.message));
-  }
-}
-
-function journeyCard(j) {
-  return h("li", {}, h("a", { class: "card", href: "#/j/" + j.id },
-    h("h2", {}, j.title),
-    j.description ? h("p", { class: "desc" }, j.description) : null,
-    h("div", { class: "meta" },
-      visibilityBadge(j),
-      j.is_accompanying ? h("span", { class: "badge with" }, "동행 중") : null,
-      h("span", {}, j.is_owner ? "내 여정" : "@" + j.owner.username),
-      h("span", {}, "기록 " + j.entry_count),
-      h("span", {}, "동행 " + j.companion_count),
-      h("span", {}, relTime(j.updated_at)))));
-}
-
-const FEED_PAGE = 30;
-
-async function feedScreen() {
-  const list = h("ol", { class: "feed" });
-  const more = h("button", { type: "button", class: "btn secondary block feed-more", hidden: true }, "이전 기록 더 보기");
-  const status = h("div", {}, h("p", { class: "loading" }, "불러오는 중…"));
-  mount(tabsNav("feed"),
-    h("p", { class: "feed-intro" }, "동행 중인 여정의 기록을 최신순으로 모았어요. 내 여정의 기록은 여기에 섞이지 않아요."),
-    status, list, more);
-
-  let offset = 0;
-  async function load() {
-    const data = await api("GET", "/api/feed?limit=" + FEED_PAGE + "&offset=" + offset);
-    offset += data.items.length;
-    list.append(...data.items.map(feedItem));
-    more.hidden = data.items.length < FEED_PAGE;
-    return data.items.length;
-  }
-
-  more.addEventListener("click", () => withBusy(more, async () => {
-    try { await load(); } catch (e) { toast(e.message); }
-  }));
-
-  try {
-    const n = await load();
-    if (n === 0) {
-      status.replaceChildren(h("div", { class: "empty" },
-        h("p", {}, "아직 동행 피드에 보일 기록이 없어요. 공개 여정에 동행하면 그 여정의 기록이 여기에 모여요."),
-        h("a", { class: "btn secondary", href: "#/?scope=public" }, "공개 여정 보기")));
-    } else {
-      status.replaceChildren();
-    }
-  } catch (e) {
-    status.replaceChildren(h("p", { class: "empty" }, e.message));
-  }
-}
-
-function feedItem(item) {
-  const { entry, journey } = item;
-  return h("li", {}, h("article", { class: "entry feed-entry" },
-    h("div", { class: "feed-head" },
-      h("a", { class: "feed-journey", href: "#/j/" + journey.id }, journey.title),
-      h("span", { class: "feed-owner" }, "@" + journey.owner.username)),
-    h("time", { datetime: entry.created_at, title: fmtDate(entry.created_at) }, relTime(entry.created_at)),
-    h("p", {}, entry.body),
-    reactionBar(entry)));
 }
 
 function newJourneyScreen() {
@@ -356,14 +249,14 @@ function newJourneyScreen() {
       h("span", {}, h("strong", {}, "공개"), h("span", { class: "hint" }, "누구나 보고 이 여정에 동행할 수 있어요.")))),
   err, submit);
 
-  mount(h("a", { class: "back", href: "#/" }, "← 목록"),
+  mount(h("a", { class: "back", href: "#/" }, "← 홈"),
     h("h1", { class: "section-title" }, "새 여정"),
     form);
   form.querySelector("input").focus();
 }
 
 async function journeyScreen(id) {
-  mount(h("a", { class: "back", href: "#/" }, "← 목록"), h("p", { class: "loading" }, "불러오는 중…"));
+  mount(h("a", { class: "back", href: "#/" }, "← 홈"), h("p", { class: "loading" }, "불러오는 중…"));
   let journey, entries;
   try {
     [journey, entries] = await Promise.all([
@@ -371,7 +264,7 @@ async function journeyScreen(id) {
       api("GET", "/api/journeys/" + id + "/entries").then((r) => r.entries),
     ]);
   } catch (e) {
-    mount(h("a", { class: "back", href: "#/" }, "← 목록"),
+    mount(h("a", { class: "back", href: "#/" }, "← 홈"),
       h("div", { class: "empty" }, h("p", {}, e.message)));
     return;
   }
@@ -468,6 +361,7 @@ async function journeyScreen(id) {
       onclick: () => withBusy(confirmBtn, async () => {
         try {
           await api("DELETE", "/api/journeys/" + id);
+            await removePhotos(entries.flatMap(e=>e.photos||[])).catch(()=>{});
           toast("여정을 삭제했어요.");
           location.hash = "#/?scope=mine";
         } catch (e) {
@@ -536,60 +430,18 @@ async function journeyScreen(id) {
     ].filter(Boolean));
   }
 
-  function entryItem(e) {
-    return h("li", {}, h("article", { class: "entry" },
-      h("time", { datetime: e.created_at }, fmtDate(e.created_at)),
-      h("p", {}, e.body),
-      reactionBar(e)));
+  function renderEntries(){
+    timeline.replaceChildren(...entries.map((e,i)=>h("li",{},post(journey,e,entries,i))));
+    timelineEmpty.hidden=!!entries.length;
   }
-
-  function renderEntries() {
-    timeline.replaceChildren(...entries.map(entryItem));
-    timeline.hidden = entries.length === 0;
-    timelineEmpty.hidden = entries.length !== 0;
-  }
-
   renderHead();
   renderEntries();
-  const nodes = [
-    h("a", { class: "back", href: "#/" }, "← 목록"),
-    head,
-    h("h2", { class: "section-title" }, "과정 기록 (오래된 순)"),
-    timeline, timelineEmpty,
-  ];
-
-  if (journey.is_owner) {
-    const err = h("p", { class: "form-error", role: "alert" });
-    const input = h("textarea", { name: "body", maxlength: "5000", required: true,
-                                  placeholder: "오늘의 과정을 기록하세요", "aria-label": "새 기록" });
-    const submit = h("button", { class: "btn", type: "submit" }, "기록");
-    const form = h("form", {
-      onsubmit: (e) => {
-        e.preventDefault();
-        err.textContent = "";
-        const body = input.value.trim();
-        if (!body) { err.textContent = "내용을 적어 주세요."; return; }
-        withBusy(submit, async () => {
-          try {
-            const res = await api("POST", "/api/journeys/" + id + "/entries", { body });
-            entries.push(res.entry);
-            journey.entry_count += 1;
-            input.value = "";
-            renderEntries();
-            renderHead();
-            timeline.lastElementChild.scrollIntoView({ behavior: "smooth", block: "center" });
-          } catch (e2) {
-            err.textContent = e2.message;
-          }
-        });
-      },
-    }, input, submit, err);
-    nodes.push(h("div", { class: "composer" }, form));
-  }
-  mount(...nodes);
+  mount(h("a",{class:"back",href:"#/"},"← 홈"),head,
+    journey.is_owner?link("#/write?id="+id,"＋ 다음 걸음 기록하기","btn block"):null,
+    h("h2",{class:"section-title"},"첫걸음부터 보기"),timeline,timelineEmpty);
+  const target=parseHash().query.get("entry");
+  if(target)document.getElementById("entry"+target)?.scrollIntoView();
 }
-
-// ------------------------------------------------------------------ router
 
 function parseHash() {
   const raw = location.hash.replace(/^#/, "") || "/";
@@ -615,13 +467,14 @@ async function route() {
   if (!loggedIn && !publicPaths.includes(path)) { location.replace("#/login"); return; }
   if (loggedIn && publicPaths.includes(path)) { location.replace("#/"); return; }
 
+  navigation(path,loggedIn);
   let m;
   if (path === "/login") authScreen("login");
   else if (path === "/signup") authScreen("signup");
   else if (path === "/new") newJourneyScreen();
-  else if (path === "/feed") feedScreen();
-  else if ((m = path.match(/^\/j\/(\d+)$/))) journeyScreen(m[1]);
-  else homeScreen(query.get("scope") || "visible");
+  else if (path === "/write") writeScreen(query.get("id")).catch(e=>toast(e.message));
+  else if ((m = path.match(/^\/j\/(-?\d+)$/))) journeyScreen(m[1]);
+  else stream(path).catch(e=>toast(e.message));
 }
 
 document.getElementById("logout-btn").addEventListener("click", async () => {
