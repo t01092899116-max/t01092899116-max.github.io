@@ -440,6 +440,7 @@ async function journeyScreen(id) {
     journey.is_owner?link("#/write?id="+id,"＋ 다음 걸음 기록하기","btn block"):null,
     h("h2",{class:"section-title"},"첫걸음부터 보기"),timeline,timelineEmpty);
   const target=parseHash().query.get("entry");
+  if(entries.length)remember(journey,entries,target?entries.findIndex(e=>String(e.id)===target):entries.length-1);
   if(target)document.getElementById("entry"+target)?.scrollIntoView();
 }
 
@@ -450,6 +451,7 @@ function parseHash() {
 }
 
 async function route() {
+  document.querySelector("dialog.reader")?.close();
   const { path, query } = parseHash();
   const publicPaths = ["/login", "/signup"];
 

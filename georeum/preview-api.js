@@ -39,6 +39,19 @@ const PreviewAPI = (() => {
    if(d.journeys.some(j=>j.id===11))d.entries.push({id:-5,journey_id:11,body:"알람을 딱 한 번만 미루고 나왔다. 어제는 발만 보며 걸었는데 오늘은 빛이 나뭇잎 사이로 들어오는 걸 한참 봤다.",next:"이어폰 없이 같은 길 걸어 보기",created_at:stamp(.01)});
    save(d)
   }
+  if(!d.chapters){
+   d.chapters=true;
+   const first=d.entries.find(e=>e.id===23);
+   if(first){
+    const date=n=>new Date(Date.parse(first.created_at)-n*86400000).toISOString();
+    d.entries.splice(d.entries.indexOf(first),0,
+     {id:-6,journey_id:12,created_at:date(4),body:"한 사람과 절교한 날, 이상하게 날씨가 좋았던 기억으로 소설을 시작해 보려고 한다.",next:"카페에서 헤어지는 장면 쓰기"},
+     {id:-7,journey_id:12,created_at:date(2),body:"두 사람이 왜 싸웠는지 설명하다 보니 한 페이지가 다 찼다. 인물은 아직 카페 의자에서 일어나지도 못했다.",next:"이유를 빼고 마지막 대사부터 시작하기"});
+   }
+   const stages={21:"시작",22:"막힘",23:"다시 시도","-1":"막힘","-2":"시작","-3":"발견","-4":"다시 시도","-5":"발견","-6":"시작","-7":"막힘"};
+   for(const e of d.entries)if(stages[e.id])e.stage=stages[e.id];
+   save(d)
+  }
   return d}
  function save(d){localStorage.setItem(KEY,JSON.stringify(d))}
  function fail(status,code){throw new ApiError(status,code,ERROR_TEXT[code]||"요청을 처리할 수 없어요.")}
@@ -110,7 +123,7 @@ const PreviewAPI = (() => {
     if(!sub&&method==="PATCH"){owner(j);if("title"in b)j.title=check(b.title,100);if("description"in b)j.description=check(b.description,2000,false);if("visibility"in b)j.visibility=b.visibility==="public"?"public":"private";j.updated_at=now();return changed({journey:journey(j)})}
     if(!sub&&method==="DELETE"){owner(j);const ids=d.entries.filter(e=>e.journey_id===id).map(e=>e.id);d.journeys=d.journeys.filter(x=>x.id!==id);d.entries=d.entries.filter(e=>e.journey_id!==id);d.companions=d.companions.filter(c=>c.journey_id!==id);d.reactions=d.reactions.filter(r=>!ids.includes(r.entry_id));return changed({ok:true,deleted_id:id})}
     if(sub==="entries"&&method==="GET")return {journey_id:id,entries:d.entries.filter(e=>e.journey_id===id).map(entry)};
-    if(sub==="entries"&&method==="POST"){owner(j);const e={id:d.next++,journey_id:id,photos:Array.isArray(b.photos)?b.photos.slice(0,5).map(v=>check(v,50)):[],next:check(b.next||"",200,false),body:check(b.body||"",5000,!b.photos?.length),created_at:now()};d.entries.push(e);j.updated_at=now();return changed({entry:entry(e)})}
+    if(sub==="entries"&&method==="POST"){owner(j);const e={id:d.next++,journey_id:id,stage:check(b.stage||"",20,false),photos:Array.isArray(b.photos)?b.photos.slice(0,5).map(v=>check(v,50)):[],next:check(b.next||"",200,false),body:check(b.body||"",5000,!b.photos?.length),created_at:now()};d.entries.push(e);j.updated_at=now();return changed({entry:entry(e)})}
     if(sub==="companions"&&method==="POST"){requireUser();if(j.owner_id===uid)fail(400,"cannot_accompany_own");if(!accompanies(j))d.companions.push({journey_id:id,user_id:uid});return changed({journey:journey(j)})}
   }
   m=p.match(/^\/api\/entries\/(-?\d+)\/(comments|save)$/);
